@@ -6,7 +6,9 @@ import {getAllUsers, getUserById, deleteUser} from "../controllers/userControlle
 import { isAdmin } from "../middleware/isAdmin.js";
 import logger from "../utils/logger.js";
 import {isLoggedIn} from "../middleware/isLoggedIn.js";
-import {deleteFeedback, getFeedbackByUserId} from "../controllers/feedbackController.js";
+import {deleteFeedback,
+    getFeedbackByUserId,
+    getFeedbackById} from "../controllers/feedbackController.js";
 import {validate} from "uuid";
 
 dotenv.config();
@@ -48,6 +50,9 @@ users.get('/:id', isLoggedIn, isAdmin, async (ctx) => {
         if (!user){
             return ctx.json({message: 'User not found'}, 404);
         }
+        if (!validate(id)){
+            return ctx.json(createErrorResponse(400, 'Invalid userId parameter'), 400)
+        }
 
         return ctx.json({user}, 200);
     }catch (error){
@@ -67,6 +72,11 @@ users.get('/:id/feedbacks', isLoggedIn, isAdmin, async (ctx) => {
     try {
         const em = ctx.get('em' as 'jwtPayload') as EntityManager;
         const {id} = ctx.req.param();
+
+        const user = await getUserById(em, id);
+        if (!user){
+            return ctx.json(createErrorResponse(404, 'User not found'), 404)
+        }
 
         if (!validate(id)){
             return ctx.json(createErrorResponse(400, 'Invalid userId parameter'), 400)
@@ -102,6 +112,10 @@ users.delete('/:id', isLoggedIn, isAdmin, async (ctx) => {
             return ctx.json({message: 'User not found'}, 404)
         }
 
+        if (!validate(id)){
+            return ctx.json(createErrorResponse(400, 'Invalid userId parameter'), 400)
+        }
+
         await deleteUser(em, id);
 
         return ctx.json({message: 'User deleted successfully'}, 200)
@@ -118,11 +132,13 @@ users.delete('/:id', isLoggedIn, isAdmin, async (ctx) => {
  * @param isAdmin - Middleware so only admins can use.
  * @returns A response with a success or error message.
  */
-users.delete('/:id/feedbacks/:feedbackId', isLoggedIn, isAdmin, async (ctx) => {
+users.delete('/:id/feedbacks/:feedbackId', isLoggedIn, async (ctx) => {
     try {
         const em = ctx.get('em' as 'jwtPayload') as EntityManager;
 
         const {id, feedbackId} = ctx.req.param();
+
+        const feedback = await getFeedbackById(em, feedbackId)
 
         const feedbackParams = parseInt(feedbackId)
 
@@ -139,9 +155,14 @@ users.delete('/:id/feedbacks/:feedbackId', isLoggedIn, isAdmin, async (ctx) => {
             return ctx.json(createErrorResponse(404, 'User not found'), 404)
         }
 
-        await deleteFeedback(em, feedbackParams);
+        if (feedback === null){
+            return ctx.json(createErrorResponse(404, 'Feedback not found'), 404)
+        }
 
-        return ctx.json({message: 'Feedback deleted successfully'}, 200);
+        if (user.isAdmin || feedback.user.id === id){
+            await deleteFeedback(em, feedbackParams);
+            return ctx.json({message: 'Feedback deleted successfully'}, 200);
+        }
     }catch (error){
         logger.error('Error while deleting feedback', { error: error });
         return ctx.json(createErrorResponse(500, 'Internal error'), 500);
