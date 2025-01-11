@@ -3,7 +3,9 @@ import { createErrorResponse } from "../errors/error.js";
 import { z } from 'zod';
 import dotenv from "dotenv";
 import {EntityManager} from "@mikro-orm/core";
-import {approveFeedback} from "../controllers/feedbackController.js";
+import {getFeedbackById,
+    approveFeedback,
+    getAllFeedbacks} from "../controllers/feedbackController.js";
 import { isAdmin } from "../middleware/isAdmin.js";
 import logger from "../utils/logger.js";
 import {isLoggedIn} from "../middleware/isLoggedIn.js";
@@ -13,6 +15,18 @@ dotenv.config();
 const feedbacks = new Hono();
 
 const numberIdSchema = z.object({id: z.preprocess((val) => Number(val), z.number())});
+
+feedbacks.get('/', isLoggedIn, isAdmin, async (ctx) => {
+    try{
+        const em = ctx.get('em' as 'jwtPayload') as EntityManager;
+        const feedbacks = await getAllFeedbacks(em)
+
+        return ctx.json({feedbacks}, 200)
+    }catch (error){
+        logger.error('Error while approving highlight', { error: error });
+        return ctx.json(createErrorResponse(500, 'Internal error'), 500);
+    }
+})
 
 /**
  * Handles approving a feedback.
@@ -31,6 +45,11 @@ feedbacks.put('/:id/approve', isLoggedIn, isAdmin, async (ctx) => {
         }
 
         const {id} = params.data;
+
+        const feedback = await getFeedbackById(em, id)
+        if (feedback === null){
+            return ctx.json(createErrorResponse(404, 'Feedback not found'), 404)
+        }
 
         await approveFeedback(em, id);
 

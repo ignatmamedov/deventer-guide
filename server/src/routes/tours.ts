@@ -23,6 +23,8 @@ const tourSchema = z.object({
     category: z.string()
 })
 
+const numberIdSchema = z.object({id: z.preprocess((val) => Number(val), z.number())});
+
 /**
  * Handles fetching all tours.
  *
@@ -53,6 +55,10 @@ tours.get('/:id', async (ctx) => {
         const { id } = ctx.req.param();
         const tour = await getTourById(em, parseInt(id));
 
+        if (!numberIdSchema.safeParse(id).success){
+            return ctx.json({message: 'Invalid ID'}, 400);
+        }
+
         if (!tour){
             return ctx.json({message: 'Tour not found'}, 404)
         }
@@ -75,6 +81,10 @@ tours.get(':id/highlights', async (ctx) => {
         const em = ctx.get('em' as 'jwtPayload') as EntityManager;
         const { id } = ctx.req.param();
         const highlights = await getHighlightsByTour(em, parseInt(id));
+
+        if (!numberIdSchema.safeParse(id).success){
+            return ctx.json({message: 'Invalid ID'}, 400);
+        }
 
         if (!highlights){
             return ctx.json({message: 'No highlights found'}, 404);
@@ -182,6 +192,15 @@ tours.delete('/:id', isLoggedIn, isAdmin, async (ctx) => {
     try {
         const em = ctx.get('em' as 'jwtPayload') as EntityManager;
         const { id } = ctx.req.param();
+        const tour = await getTourById(em, id)
+
+        if (tour === null){
+            return ctx.json({message: 'Tour not found'}, 404);
+        }
+
+        if (!numberIdSchema.safeParse(id).success){
+            return ctx.json({message: 'Invalid ID'}, 400);
+        }
 
         await deleteTour(em, parseInt(id));
         return ctx.json({message: 'Tour deleted successfully'}, 200)

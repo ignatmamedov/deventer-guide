@@ -5,6 +5,39 @@ import {User} from "../models/user.js";
 import {getHighlightById} from "./highlightController.js";
 
 /**
+ * Fetches all feedbacks
+ * @param em - The MikroORM EntityManager instance.
+ * @returns {Promise<Feedback[] | null>} A promise resolving to a list of all feedbacks if found,
+ * otherwise null.
+ */
+export const getAllFeedbacks = async (em: EntityManager):
+    Promise<Feedback[] | null> => {
+    try {
+        return em.find(Feedback)
+    } catch (error){
+        logger.error('Failed to fetch feedbacks error: ' + error);
+        return null;
+    }
+}
+
+/**
+ * Fetches a specific feedback by a specific ID
+ * @param em - The MikroORM EntityManager instance.
+ * @param id - The ID of the feedback to be found.
+ * @returns {Promise<Feedback | null>} A promise resolving to a feedback if found,
+ * otherwise null.
+ */
+export const getFeedbackById = async (em: EntityManager, id: number):
+    Promise<Feedback | null> => {
+    try {
+        return em.findOne(Feedback, {id})
+    } catch (error){
+        logger.error('Failed to fetch feedback by id: ' + id + ' error: ' + error);
+        return null;
+    }
+}
+
+/**
  * Fetches all feedback posted by a specific user.
  *
  * @param em - The MikroORM EntityManager instance.
@@ -61,6 +94,28 @@ export const approveFeedback = async (em: EntityManager, id: number): Promise<vo
         logger.error('Failed to find or update feedback with id: ' + id + ' error: ' + error);
     }
 };
+
+/**
+ * Updates all the content in a specific feedback.
+ *
+ * @param em - The MikroORM EntityManager instance.
+ * @param id - The id of the feedback to be updated.
+ * @param updatedData - The contents of the updated fields.
+ * @returns {Promise<void>}
+ */
+export const updateFeedback = async (em: EntityManager, id: number, updatedData: Partial<Feedback>):
+    Promise<void> => {
+    const feedback = await em.findOne(Feedback, {id})
+    if (feedback === null){
+        throw new Error('Feedback with id ${id} not found');
+    }
+    try{
+        await em.assign(feedback, updatedData)
+        await em.persistAndFlush(feedback);
+    }catch (error) {
+        logger.error('Failed to find or update feedback with id: ' + id + ' error: ' + error);
+    }
+}
 
 /**
  * Deletes an existing user from the database.

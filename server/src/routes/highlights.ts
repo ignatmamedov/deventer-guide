@@ -9,9 +9,14 @@ import {updateHighlight, deleteHighlight} from "../controllers/highlightControll
 import {createHighlight, approveHighlightSuggestion} from "../controllers/highlightController.js";
 import {getAllHighlights, getHighlightById} from "../controllers/highlightController.js";
 import logger from "../utils/logger.js";
-import {createFeedback, getFeedbackByHighlight} from "../controllers/feedbackController.js";
+import {
+    createFeedback,
+    getFeedbackByHighlight,
+    getFeedbackById,
+    updateFeedback
+} from "../controllers/feedbackController.js";
 import type {User} from "../models/user.js";
-import {getUserByEmail} from "../controllers/userController.js";
+import {getUserByEmail, getUserById} from "../controllers/userController.js";
 import {isUser} from "../middleware/isUser.js";
 
 dotenv.config();
@@ -31,6 +36,12 @@ const highlightSchema = z.object({
 const feedbackSchema = z.object({
     rating: z.number(),
     feedbackMessage: z.string()
+})
+
+const feedbackUpdateSchema = z.object({
+    rating: z.number(),
+    comment: z.string().nullable(),
+    is_approved: z.boolean()
 })
 
 const numberIdSchema = z.object({id: z.preprocess((val) => Number(val), z.number())});
@@ -64,6 +75,10 @@ highlights.get('/:id', async (ctx) => {
         const em = ctx.get('em' as 'jwtPayload') as EntityManager;
         const { id } = ctx.req.param();
         const highlight = await getHighlightById(em, parseInt(id));
+
+        if (!numberIdSchema.safeParse(id).success){
+            return ctx.json({message: 'Invalid ID'}, 400);
+        }
 
         if (highlight === null){
             return ctx.json({message: 'Highlight not found'}, 404);
@@ -169,10 +184,16 @@ highlights.post('/', isLoggedIn, async (ctx) => {
 
         const payload = ctx.get('jwtPayload') as User
 
-        if (payload.isAdmin || payload.verified){
+        const user = await getUserById(em, payload.id)
+
+        if (user === null){
+            return ctx.json(createErrorResponse(404, 'User not found'), 404);
+        }
+
+        if (user.isAdmin || user.verified){
             highlight.data.is_approved = true
         } else {
-            highlight.data.is_approved = true
+            highlight.data.is_approved = false
         }
 
         await createHighlight(em, highlight.data);
@@ -195,8 +216,12 @@ highlights.put('/:id/approve', isLoggedIn, isAdmin, async (ctx) => {
     try {
         const em = ctx.get('em' as 'jwtPayload') as EntityManager;
         const {id} = ctx.req.param();
+        const highlight = await getHighlightById(em, id)
+        if (highlight === null){
+            return ctx.json({message: 'Highlight not found'}, 404);
+        }
 
-        if (id === null){
+        if (!numberIdSchema.safeParse(id).success){
             return ctx.json(createErrorResponse(400, 'Invalid highlightId parameter'), 400)
         }
 
@@ -242,6 +267,54 @@ highlights.put('/:id', isLoggedIn, isAdmin, async (ctx) => {
     }
 })
 
+highlights.put('/:id/feedbacks/:feedbackId', isLoggedIn, async (ctx) => {
+    try {
+        const em = ctx.get('em' as 'jwtPayload') as EntityManager;
+        const {id, feedbackId} = ctx.req.param();
+        const feedback = await getFeedbackById(em, feedbackId)
+        const highlight = await getHighlightById(em, id)
+
+        const feedbackParams = parseInt(feedbackId)
+        if (!feedbackParams){
+            return ctx.json(createErrorResponse(400, 'Invalid feedbackId parameter'), 400)
+        }
+
+        if (!numberIdSchema.safeParse(id).success){
+            return ctx.json(createErrorResponse(400, 'Invalid id parameter'), 400)
+        }
+
+        if (feedback === null){
+            return ctx.json(createErrorResponse(404, 'Feedback not found'), 404)
+        }
+
+        if (highlight === null){
+            return ctx.json(createErrorResponse(404, 'Highlight not found'), 404)
+        }
+
+        const payload = ctx.get('jwtPayload') as User
+
+        const user = await getUserById(em, payload.id)
+
+        if (user === null){
+            return ctx.json(createErrorResponse(404, 'User not found'), 404);
+        }
+
+        const responseBody = await ctx.req.json()
+        const updatedFeedback = feedbackUpdateSchema.safeParse(responseBody)
+        if (!updatedFeedback.success){
+            return ctx.json(createErrorResponse(400, 'Invalid request body'), 400)
+        }
+
+        if (user.isAdmin || feedback.user.id === id){
+            await updateFeedback(em, feedbackParams, updatedFeedback.data);
+            return ctx.json({message: 'Feedback deleted successfully'}, 200);
+        }
+    }catch (error){
+        logger.error('Error while updating highlight', { error: error });
+        return ctx.json(createErrorResponse(500, 'Internal error'), 500);
+    }
+})
+
 /**
  * Handles deleting a highlight.
  *
@@ -253,6 +326,14 @@ highlights.delete('/:id', isLoggedIn, isAdmin, async (ctx) => {
     try {
         const em = ctx.get('em' as 'jwtPayload') as EntityManager;
         const {id} = ctx.req.param();
+        const highlight = getHighlightById(em, id)
+        if (highlight === null){
+            return ctx.json({message: 'Highlight not found'}, 404);
+        }
+
+        if (!numberIdSchema.safeParse(id).success){
+            return ctx.json({message: 'Invalid ID'}, 400);
+        }
 
         await deleteHighlight(em, parseInt(id));
 
