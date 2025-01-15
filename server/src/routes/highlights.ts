@@ -10,7 +10,7 @@ import {createHighlight, approveHighlightSuggestion} from "../controllers/highli
 import {getAllHighlights, getHighlightById} from "../controllers/highlightController.js";
 import logger from "../utils/logger.js";
 import {
-    createFeedback,
+    createFeedback, deleteFeedback,
     getFeedbackByHighlight,
     getFeedbackById,
     updateFeedback
@@ -102,7 +102,6 @@ highlights.get('/:id/feedbacks', async (ctx) => {
     try {
         const em = ctx.get('em' as 'jwtPayload') as EntityManager;
         const params = numberIdSchema.safeParse(ctx.req.param());
-        const payload = ctx.get('jwtPayload') as User;
         if (!params.success){
             return ctx.json(createErrorResponse(400, 'Invalid highlightId parameter'), 400)
         }
@@ -115,13 +114,8 @@ highlights.get('/:id/feedbacks', async (ctx) => {
             return ctx.json({message: 'No feedbacks found'}, 404);
         }
 
-        const isAdmin = payload.isAdmin;
-
-        const filteredFeedbacks = isAdmin
-            ? feedbacks
-            : feedbacks.filter(feedback => feedback.is_approved);
-
-        const formattedFeedbacks = filteredFeedbacks
+        const formattedFeedbacks = feedbacks
+            .filter(feedback => feedback.is_approved)
             .map(feedback => ({
                 id: feedback.id,
                 highlight: {
@@ -278,15 +272,15 @@ highlights.put('/:id/feedbacks/:feedbackId', isLoggedIn, async (ctx) => {
         const em = ctx.get('em' as 'jwtPayload') as EntityManager;
         const {id, feedbackId} = ctx.req.param();
         const feedback = await getFeedbackById(em, feedbackId)
-        const highlight = await getHighlightById(em, id)
+        const highlight = await getHighlightById(em, id);
         const body = await ctx.req.json();
 
         const feedbackParams = parseInt(feedbackId)
         if (!feedbackParams){
             return ctx.json(createErrorResponse(400, 'Invalid feedbackId parameter'), 400)
         }
-
-        if (!numberIdSchema.safeParse(id).success){
+        const idParams = parseInt(id)
+        if (!idParams){
             return ctx.json(createErrorResponse(400, 'Invalid id parameter'), 400)
         }
 
@@ -321,7 +315,7 @@ highlights.put('/:id/feedbacks/:feedbackId', isLoggedIn, async (ctx) => {
 
         return ctx.json({message: 'Feedback updated successfully'}, 200);
     }catch (error){
-        logger.error('Error while updating highlight', { error: error });
+        logger.error('Error while updating feedback', { error: error });
         return ctx.json(createErrorResponse(500, 'Internal error'), 500);
     }
 })
@@ -353,6 +347,59 @@ highlights.delete('/:id', isLoggedIn, isAdmin, async (ctx) => {
         logger.error('Error while deleting highlight', { error: error });
         return ctx.json(createErrorResponse(500, 'Internal error'), 500);
     }
-})
+});
+
+/**
+ * Handles deleting a feedback.
+ *
+ * @param ctx - The Hono context object.
+ * @returns A response with a success or error message.
+ */
+highlights.delete('/:id/feedbacks/:feedbackId', isLoggedIn, async (ctx) => {
+    try {
+        const em = ctx.get('em' as 'jwtPayload') as EntityManager;
+        const {id, feedbackId} = ctx.req.param();
+        const feedback = await getFeedbackById(em, feedbackId)
+        const highlight = await getHighlightById(em, id);
+
+        const feedbackParams = parseInt(feedbackId)
+        if (!feedbackParams){
+            return ctx.json(createErrorResponse(400, 'Invalid feedbackId parameter'), 400)
+        }
+        const idParams = parseInt(id)
+        if (!idParams){
+            return ctx.json(createErrorResponse(400, 'Invalid id parameter'), 400)
+        }
+
+        if (feedback === null){
+            return ctx.json(createErrorResponse(404, 'Feedback not found'), 404)
+        }
+
+        if (highlight === null){
+            return ctx.json(createErrorResponse(404, 'Highlight not found'), 404)
+        }
+
+        const payload = ctx.get('jwtPayload') as User
+
+        const user = await getUserById(em, payload.id)
+
+        if (user === null){
+            return ctx.json(createErrorResponse(404, 'User not found'), 404);
+        }
+
+
+        if (payload.id !== feedback.user.id && !payload.isAdmin ){
+            return ctx.json(createErrorResponse(403,
+                'You are not allowed to update this feedback'), 403)
+        }
+
+        await deleteFeedback(em, feedbackId);
+
+        return ctx.json({message: 'Feedback deleted successfully'}, 200);
+    } catch (error) {
+        logger.error('Error while deleting feedback', {error: error});
+        return ctx.json(createErrorResponse(500, 'Internal error'), 500);
+      }
+      });
 
 export default highlights;

@@ -54,6 +54,16 @@ beforeEach(() => {
                     username: '880005553535',
                 };
             }
+            else if(condition.name === 'someHighlight'){
+                return {
+                    id: 1,
+                    name: 'someHighlight',
+                    description: 'someDescription',
+                    is_approved: true,
+                    location: 'someLocation',
+                    tour: 1
+                }
+            }
             return undefined;
         }),
         persistAndFlush: vi.fn(),
@@ -2148,3 +2158,115 @@ describe('GET /api/:id/map/highlights', () => {
         expect(body.error.message).toBe('Internal error');
     });
 });
+
+describe('DELETE /api/highlights/:id/feedbacks', () => {});
+
+describe('PUT /api/highlights/:id/feedbacks/:feedbackId', () => {
+    it('should update specific feedback', async () => {
+        const adminUser = {
+            email: 'admin@example.com',
+            password: 'password123',
+            isAdmin: true,
+            username: '880005553535',
+        };
+        em.create = vi.fn((entity, data) => ({ ...data, id: data.id || randomUUID() }));
+        const createdAdmin = await createUser(em, adminUser);
+        const token = await generateToken({
+            ...createdAdmin,
+            password: adminUser.password
+        });
+        em.assign = vi.fn(async () => 1);
+
+        const highlight = {
+            id: 1,
+            name: 'someHighlight',
+            description: 'some description',
+            category: 'history',
+            latitude: 40.7128,
+            longitude: -74.0060,
+            is_approved: false
+        };
+
+        const feedback = {
+            id: 1,
+            highlight: 1,
+            user: createdAdmin.id,
+            rating: 4,
+            comment: 'crazy'
+        };
+
+        em.findOne = vi.fn(async (_entity, condition) => {
+            if (condition.id === highlight.id) {
+                return highlight;
+            } else if (condition.id === feedback.id) {
+                return feedback;
+            }
+            return null;
+        });
+
+        const response = await app.request('/api/highlights/1/feedbacks/1', {
+            method: 'PUT',
+            body: JSON.stringify({ rating: 5, comment: 'updated comment' }),
+            headers: { 'Authorization': `Bearer ${token}` }
+        }, mockEnv);
+
+        expect(response.status).toBe(200);
+        const responseBody = await response.json();
+        expect(responseBody.message).toEqual('Feedback updated successfully');    });
+
+    it('should return 400 for invalid feedback data', async () => {
+        const adminUser = {
+            email: 'admin@example.com',
+            password: 'password123',
+            isAdmin: true,
+            username: '880005553535',
+        };
+        em.create = vi.fn((entity, data) => ({ ...data, id: data.id || randomUUID() }));
+        const createdAdmin = await createUser(em, adminUser);
+        const token = await generateToken({
+            ...createdAdmin,
+            password: adminUser.password
+        });
+
+        const response = await app.request('/api/highlights/1/feedbacks/1', {
+            method: 'PUT',
+            body: JSON.stringify({ rating: 'invalid', comment: 'updated comment' }),
+            headers: { 'Authorization': `Bearer ${token}` }
+        }, mockEnv);
+
+        expect(response.status).toBe(400);
+        const responseBody = await response.json();
+        expect(responseBody.message).toEqual('Invalid feedback data');
+    });
+
+    it('should return 404 if feedback not found', async () => {
+        const adminUser = {
+            email: 'admin@example.com',
+            password: 'password123',
+            isAdmin: true,
+            username: '880005553535',
+        };
+        em.create = vi.fn((entity, data) => ({ ...data, id: data.id || randomUUID() }));
+        const createdAdmin = await createUser(em, adminUser);
+        const token = await generateToken({
+            ...createdAdmin,
+            password: adminUser.password
+        });
+
+        em.findOne = vi.fn(async () => null);
+
+        const response = await app.request('/api/highlights/1/feedbacks/1', {
+            method: 'PUT',
+            body: JSON.stringify({ rating: 5, comment: 'updated comment' }),
+            headers: { 'Authorization': `Bearer ${token}` }
+        }, mockEnv);
+
+        expect(response.status).toBe(404);
+        const responseBody = await response.json();
+        expect(responseBody.message).toEqual('Feedback not found');
+    });
+});
+
+describe('DELETE /api/feedbacks/:id', () => {});
+
+describe('PUT /api/feedbacks/:id', () => {});
