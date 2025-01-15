@@ -35,7 +35,8 @@ const highlightSchema = z.object({
 
 const feedbackSchema = z.object({
     rating: z.number(),
-    feedbackMessage: z.string()
+    feedbackMessage: z.string().optional().default(''),
+    is_approved: z.boolean().default(false)
 })
 
 const feedbackUpdateSchema = z.object({
@@ -101,7 +102,7 @@ highlights.get('/:id/feedbacks', async (ctx) => {
     try {
         const em = ctx.get('em' as 'jwtPayload') as EntityManager;
         const params = numberIdSchema.safeParse(ctx.req.param());
-
+        const payload = ctx.get('jwtPayload') as User;
         if (!params.success){
             return ctx.json(createErrorResponse(400, 'Invalid highlightId parameter'), 400)
         }
@@ -114,8 +115,13 @@ highlights.get('/:id/feedbacks', async (ctx) => {
             return ctx.json({message: 'No feedbacks found'}, 404);
         }
 
-        const formattedFeedbacks = feedbacks
-            .filter(feedback => feedback.is_approved)
+        const isAdmin = payload.isAdmin;
+
+        const filteredFeedbacks = isAdmin
+            ? feedbacks
+            : feedbacks.filter(feedback => feedback.is_approved);
+
+        const formattedFeedbacks = filteredFeedbacks
             .map(feedback => ({
                 id: feedback.id,
                 highlight: {
@@ -273,6 +279,7 @@ highlights.put('/:id/feedbacks/:feedbackId', isLoggedIn, async (ctx) => {
         const {id, feedbackId} = ctx.req.param();
         const feedback = await getFeedbackById(em, feedbackId)
         const highlight = await getHighlightById(em, id)
+        const body = await ctx.req.json();
 
         const feedbackParams = parseInt(feedbackId)
         if (!feedbackParams){
@@ -299,16 +306,20 @@ highlights.put('/:id/feedbacks/:feedbackId', isLoggedIn, async (ctx) => {
             return ctx.json(createErrorResponse(404, 'User not found'), 404);
         }
 
-        const responseBody = await ctx.req.json()
-        const updatedFeedback = feedbackUpdateSchema.safeParse(responseBody)
-        if (!updatedFeedback.success){
-            return ctx.json(createErrorResponse(400, 'Invalid request body'), 400)
+
+        if (payload.id !== feedback.user.id && !payload.isAdmin ){
+            return ctx.json(createErrorResponse(403,
+                'You are not allowed to update this feedback'), 403)
         }
 
-        if (user.isAdmin || feedback.user.id === id){
-            await updateFeedback(em, feedbackParams, updatedFeedback.data);
-            return ctx.json({message: 'Feedback deleted successfully'}, 200);
-        }
+        await em.populate(feedback, 'user')
+
+        feedback.comment = body.comment || feedback.comment;
+        feedback.rating = body.rating || feedback.rating;
+
+        await em.persistAndFlush(feedback);
+
+        return ctx.json({message: 'Feedback updated successfully'}, 200);
     }catch (error){
         logger.error('Error while updating highlight', { error: error });
         return ctx.json(createErrorResponse(500, 'Internal error'), 500);
