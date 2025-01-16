@@ -13,7 +13,6 @@ import {
     createFeedback, deleteFeedback,
     getFeedbackByHighlight,
     getFeedbackById,
-    updateFeedback
 } from "../controllers/feedbackController.js";
 import type {User} from "../models/user.js";
 import {getUserByEmail, getUserById} from "../controllers/userController.js";
@@ -37,12 +36,6 @@ const feedbackSchema = z.object({
     rating: z.number(),
     feedbackMessage: z.string().optional().default(''),
     is_approved: z.boolean().default(false)
-})
-
-const feedbackUpdateSchema = z.object({
-    rating: z.number(),
-    comment: z.string().nullable(),
-    is_approved: z.boolean()
 })
 
 const numberIdSchema = z.object({id: z.preprocess((val) => Number(val), z.number())});
@@ -76,10 +69,6 @@ highlights.get('/:id', async (ctx) => {
         const em = ctx.get('em' as 'jwtPayload') as EntityManager;
         const { id } = ctx.req.param();
         const highlight = await getHighlightById(em, parseInt(id));
-
-        if (!numberIdSchema.safeParse(id).success){
-            return ctx.json({message: 'Invalid ID'}, 400);
-        }
 
         if (highlight === null){
             return ctx.json({message: 'Highlight not found'}, 404);
@@ -217,11 +206,13 @@ highlights.put('/:id/approve', isLoggedIn, isAdmin, async (ctx) => {
         const em = ctx.get('em' as 'jwtPayload') as EntityManager;
         const {id} = ctx.req.param();
         const highlight = await getHighlightById(em, id)
+        const params = numberIdSchema.safeParse(ctx.req.param());
         if (highlight === null){
             return ctx.json({message: 'Highlight not found'}, 404);
         }
 
-        if (!numberIdSchema.safeParse(id).success){
+        if (!params.success){
+            logger.warn('Invalid highlightId parameter', { id });
             return ctx.json(createErrorResponse(400, 'Invalid highlightId parameter'), 400)
         }
 
@@ -331,13 +322,9 @@ highlights.delete('/:id', isLoggedIn, isAdmin, async (ctx) => {
     try {
         const em = ctx.get('em' as 'jwtPayload') as EntityManager;
         const {id} = ctx.req.param();
-        const highlight = getHighlightById(em, id)
+        const highlight = getHighlightById(em, id);
         if (highlight === null){
             return ctx.json({message: 'Highlight not found'}, 404);
-        }
-
-        if (!numberIdSchema.safeParse(id).success){
-            return ctx.json({message: 'Invalid ID'}, 400);
         }
 
         await deleteHighlight(em, parseInt(id));

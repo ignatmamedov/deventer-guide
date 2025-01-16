@@ -91,7 +91,8 @@ export const createUser = async (
             email: email,
             password: hashedPassword,
             isAdmin: isAdmin,
-            username: username
+            username: username,
+            verified: isAdmin
         });
 
     await em.persistAndFlush(newUser);
@@ -100,7 +101,8 @@ export const createUser = async (
         id: newUser.id,
         email: newUser.email,
         isAdmin: newUser.isAdmin,
-        username: newUser.username
+        username: newUser.username,
+        verified: newUser.verified
     };
     } catch (error) {
         logger.error('Failed to create user: ' + error);
