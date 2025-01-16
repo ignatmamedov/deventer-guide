@@ -504,7 +504,7 @@ describe('GET /api/users', () => {
 
 describe('GET /api/users/:id', () => {
     it('should fetch a user and only be accessible to admins', async () => {
-        const mockUser = {id: '1', email: 'user@example.com', is_admin: false};
+        const mockUser = {id: "8ddef740-4a16-4731-8db2-b4b8f0910f04", email: 'user@example.com', is_admin: false};
 
         const adminUser = {
             email: 'admin@example.com',
@@ -522,7 +522,7 @@ describe('GET /api/users/:id', () => {
         em.findOne = vi.fn( async (entity, condition) =>
             condition.id === mockUser.id ? mockUser: null);
 
-        const response = await app.request('/api/users/1', {method: 'GET',
+        const response = await app.request('/api/users/8ddef740-4a16-4731-8db2-b4b8f0910f04', {method: 'GET',
             headers: { 'Authorization': `Bearer ${token}` }}, mockEnv);
 
         expect(response.status).toBe(200);
@@ -640,6 +640,9 @@ describe('GET /api/highlights/:id/feedbacks', () => {
 
 describe('GET /api/users/:id/feedbacks', () => {
     it('should fetch all feedbacks from a user', async () => {
+        const mockUser = {id: '550e8400-e29b-41d4-a716-446655440020',
+            email: 'user@example.com',
+            is_admin: false};
         const feedback = [{id: '1',
             user: {id: '550e8400-e29b-41d4-a716-446655440020',
                 email: 'test@mail1.com',
@@ -656,6 +659,12 @@ describe('GET /api/users/:id/feedbacks', () => {
         const token = await generateToken({
             ...createdAdmin,
             password: adminUser.password
+        });
+
+        em.findOne = vi.fn( async (entity, condition) =>{
+            if(entity === User && condition.id === '550e8400-e29b-41d4-a716-446655440020'){
+                return mockUser
+            }
         });
 
         em.find = vi.fn(async () => feedback);
@@ -676,6 +685,16 @@ describe('GET /api/users/:id/feedbacks', () => {
             isAdmin: true,
             username: '880005553535',
         };
+        const mockUser = {id: '550e8400-e29b-41d4-a716-446655440021',
+            email: 'user@example.com',
+            is_admin: false};
+
+        em.findOne = vi.fn( async (entity, condition) =>{
+            if(entity === User && condition.id === '550e8400-e29b-41d4-a716-446655440021'){
+                return mockUser
+            }
+        });
+
         em.create = vi.fn((entity, data) => ({ ...data, id: data.id || randomUUID() }));
         const createdAdmin = await createUser(em, adminUser);
         const token = await generateToken({
@@ -685,7 +704,7 @@ describe('GET /api/users/:id/feedbacks', () => {
         em.find = vi.fn( async () => []);
 
         const response = await app.request(
-            '/api/users/550e8400-e29b-41d4-a716-446655440020/feedbacks',
+            '/api/users/550e8400-e29b-41d4-a716-446655440021/feedbacks',
             {method: 'GET',
             headers: { 'Authorization': `Bearer ${token}` }}, mockEnv);
 
@@ -762,7 +781,7 @@ describe('DELETE /api/users/:id/feedbacks/:id', () => {
     it('should delete feedback', async () => {
         const mockUser = {id: '550e8400-e29b-41d4-a716-446655440020',
             email: 'user@example.com',
-            is_admin: false};
+            isAdmin: true};
         const adminUser = {
             email: 'admin@example.com',
             password: 'password123',

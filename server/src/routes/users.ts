@@ -74,13 +74,15 @@ users.get('/:id/feedbacks', isLoggedIn, isAdmin, async (ctx) => {
         const {id} = ctx.req.param();
 
         const user = await getUserById(em, id);
+        if (!validate(id)){
+            return ctx.json(createErrorResponse(400, 'Invalid userId parameter'), 400)
+        }
+
         if (!user){
             return ctx.json(createErrorResponse(404, 'User not found'), 404)
         }
 
-        if (!validate(id)){
-            return ctx.json(createErrorResponse(400, 'Invalid userId parameter'), 400)
-        }
+
 
         const feedback = await getFeedbackByUserId(em, id);
 
