@@ -744,7 +744,7 @@ describe('GET /api/users/:id/feedbacks', () => {
 
         expect(response.status).toBe(404);
         const responseBody = await response.json();
-//        expect(responseBody.message).toEqual('User not found');
+        expect(responseBody.error.message).toEqual('User not found');
     });
 })
 
@@ -950,7 +950,6 @@ describe('GET /api/highlights/:id', () => {
         const response = await app.request(
             `/api/highlights/${mockHighlight.id}`,
             {method: 'GET'}, mockEnv);
-        //logger.warn(await response.json())
         expect(response.status).toBe(200);
         const responseBody = await response.json();
         expect(responseBody.highlight).toEqual(mockHighlight);
@@ -2053,7 +2052,7 @@ describe('POST /api/highlights/:id/feedbacks', () => {
         });
 
         const invalidFeedbackData = {
-            rating: 'notANumber', // Invalid rating type
+            rating: 'notANumber',
             feedbackMessage: 'Great highlight!',
         };
 
