@@ -323,6 +323,12 @@ highlights.delete('/:id', isLoggedIn, isAdmin, async (ctx) => {
         const em = ctx.get('em' as 'jwtPayload') as EntityManager;
         const {id} = ctx.req.param();
         const highlight = getHighlightById(em, id);
+        const highlightId = parseInt(id)
+
+        if (!highlightId){
+            return ctx.json({message: 'Invalid ID'}, 400);
+        }
+
         if (highlight === null){
             return ctx.json({message: 'Highlight not found'}, 404);
         }

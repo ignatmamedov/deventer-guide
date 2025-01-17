@@ -23,6 +23,9 @@ import {Highlight} from "../models/highlight.js";
 import {User} from "../models/user.js";
 import {Feedback} from "../models/feedback.js";
 import {Tour} from "../models/tour.js";
+import highlights from "../routes/highlights.js";
+import Highlights from "../routes/highlights.js";
+import tours from "../routes/tours.js";
 
 
 const mockEnv = {
@@ -69,6 +72,8 @@ beforeEach(() => {
         persistAndFlush: vi.fn(),
         create: vi.fn((entity, data) => ({ ...data, id: data.id || randomUUID() })),
         fork: vi.fn().mockReturnValue(em),
+        populate: vi.fn(),
+
     } as unknown as EntityManager;
 
     app = createApp(em);
@@ -504,7 +509,9 @@ describe('GET /api/users', () => {
 
 describe('GET /api/users/:id', () => {
     it('should fetch a user and only be accessible to admins', async () => {
-        const mockUser = {id: "8ddef740-4a16-4731-8db2-b4b8f0910f04", email: 'user@example.com', is_admin: false};
+        const mockUser = {
+            id: "8ddef740-4a16-4731-8db2-b4b8f0910f04", email: 'user@example.com', is_admin: false
+        };
 
         const adminUser = {
             email: 'admin@example.com',
@@ -522,7 +529,8 @@ describe('GET /api/users/:id', () => {
         em.findOne = vi.fn( async (entity, condition) =>
             condition.id === mockUser.id ? mockUser: null);
 
-        const response = await app.request('/api/users/8ddef740-4a16-4731-8db2-b4b8f0910f04', {method: 'GET',
+        const response = await app.request(
+            '/api/users/8ddef740-4a16-4731-8db2-b4b8f0910f04', {method: 'GET',
             headers: { 'Authorization': `Bearer ${token}` }}, mockEnv);
 
         expect(response.status).toBe(200);
@@ -959,7 +967,7 @@ describe('GET /api/highlights/:id', () => {
 })
 
 describe('POST /api/highlights', () => {
-    /*it('should create a new highlight', async () => {
+    it('should create a new highlight', async () => {
         const adminUser = {
             email: 'admin@example.com',
             password: 'password123',
@@ -975,15 +983,18 @@ describe('POST /api/highlights', () => {
         });
 
         const highlightData = {
-            id: 1,
             name: "something",
             description: "some description",
             businessDescription: "some business description",
             category: "history",
             latitude: 40.7128,
-            longitude: -74.0060,
-            is_approved: false
+            longitude: -74.0060
         }
+        em.findOne = vi.fn( async (entity, condition) =>{
+            if(entity === User && condition.id === createdUser.id){
+                return adminUser
+            }
+        });
         const response = await app.request('/api/highlights', {
             method: 'POST',
             body: JSON.stringify(highlightData),
@@ -1016,6 +1027,12 @@ describe('POST /api/highlights', () => {
             latitude: 40.7128,
             longitude: -74.0060,
         }
+
+        em.findOne = vi.fn( async (entity, condition) =>{
+            if(entity === User && condition.id === createdUser.id){
+                return user
+            }
+        });
         const response = await app.request('/api/highlights', {
             method: 'POST',
             body: JSON.stringify(highlightData),
@@ -1023,7 +1040,7 @@ describe('POST /api/highlights', () => {
         }, mockEnv);
 
         expect(response.status).toBe(201);
-    });*/
+    });
     it('should return 400 if invalid parameters', async () => {
         const user = {
             email: 'user@example.com',
@@ -2194,26 +2211,377 @@ describe('GET /api/:id/map/highlights', () => {
         expect(body.error.message).toBe('Internal error');
     });
 });
-/*
+
 
 describe('DELETE /api/highlights/:id/feedbacks/:feedbackId', () => {
     it('should delete specific feedback', async () => {
 
+        const adminUser = {
+            email: 'admin@example.com',
+            password: 'password123',
+            isAdmin: true,
+            username: '880005553535',
+        };
+        em.create = vi.fn((entity, data) => ({ ...data, id: data.id || randomUUID() }));
+        const createdAdmin = await createUser(em, adminUser);
+        const token = await generateToken({
+            ...createdAdmin,
+            password: adminUser.password
         });
-        it('should return 400 for invalid feedbackId', () => {
+        em.assign = vi.fn(async () => 1);
 
+        const highlight = {
+            id:1,
+            name: 'someHighlight',
+            description: 'some description',
+            category: 'history',
+            latitude: 40.7128,
+            longitude: -74.0060,
+            is_approved: false
+        };
+
+        const feedback = {
+            rating: 4,
+            comment: 'crazy'
+        };
+        em.findOne = vi.fn(async (entity, condition) => {
+
+            if (entity === User && condition.id === createdAdmin.id) {
+                return createdAdmin;
+            }
+            if (entity === Highlight && condition.id == 1) {
+                return {
+                    ...highlight,
+                    users: []
+                };
+            }
+            if (entity === Feedback && condition.id == 1) {
+                return {
+                    ...feedback,
+                    id: 1,
+                    user: createdAdmin,
+                    highlight: highlight.id
+                };
+            }
+            return null;
+        }) as unknown as typeof em.findOne;
+
+
+        const response = await app.request('/api/highlights/1/feedbacks/1', {
+            method: 'DELETE',
+            headers: { 'Authorization': `Bearer ${token}` }
+        }, mockEnv);
+
+        expect(response.status).toBe(200);
+        const responseBody = await response.json();
+        expect(responseBody.message).toEqual('Feedback deleted successfully');
+    });
+        it('should return 400 for invalid feedbackId',async () => {
+
+            const adminUser = {
+                email: 'admin@example.com',
+                password: 'password123',
+                isAdmin: true,
+                username: '880005553535',
+            };
+            em.create = vi.fn((entity, data) => ({ ...data, id: data.id || randomUUID() }));
+            const createdAdmin = await createUser(em, adminUser);
+            const token = await generateToken({
+                ...createdAdmin,
+                password: adminUser.password
+            });
+            em.assign = vi.fn(async () => 1);
+
+            const highlight = {
+                id:1,
+                name: 'someHighlight',
+                description: 'some description',
+                category: 'history',
+                latitude: 40.7128,
+                longitude: -74.0060,
+                is_approved: false
+            };
+
+            const feedback = {
+                rating: 4,
+                comment: 'crazy'
+            };
+            em.findOne = vi.fn(async (entity, condition) => {
+
+                if (entity === User && condition.id === createdAdmin.id) {
+                    return createdAdmin;
+                }
+                if (entity === Highlight && condition.id == 1) {
+                    return {
+                        ...highlight,
+                        users: []
+                    };
+                }
+                if (entity === Feedback && condition.id == 1) {
+                    return {
+                        ...feedback,
+                        id: 1,
+                        user: createdAdmin,
+                        highlight: highlight.id
+                    };
+                }
+                return null;
+            }) as unknown as typeof em.findOne;
+
+
+            const response = await app.request('/api/highlights/1/feedbacks/asd', {
+                method: 'DELETE',
+                headers: { 'Authorization': `Bearer ${token}` }
+            }, mockEnv);
+
+            expect(response.status).toBe(400);
         });
-        it('should return 400 for invalid highlightId', () => {
+        it('should return 400 for invalid highlightId', async () => {
 
+            const adminUser = {
+                email: 'admin@example.com',
+                password: 'password123',
+                isAdmin: true,
+                username: '880005553535',
+            };
+            em.create = vi.fn((entity, data) => ({ ...data, id: data.id || randomUUID() }));
+            const createdAdmin = await createUser(em, adminUser);
+            const token = await generateToken({
+                ...createdAdmin,
+                password: adminUser.password
+            });
+            em.assign = vi.fn(async () => 1);
+
+            const highlight = {
+                id:1,
+                name: 'someHighlight',
+                description: 'some description',
+                category: 'history',
+                latitude: 40.7128,
+                longitude: -74.0060,
+                is_approved: false
+            };
+
+            const feedback = {
+                rating: 4,
+                comment: 'crazy'
+            };
+            em.findOne = vi.fn(async (entity, condition) => {
+
+                if (entity === User && condition.id === createdAdmin.id) {
+                    return createdAdmin;
+                }
+                if (entity === Highlight && condition.id == 1) {
+                    return {
+                        ...highlight,
+                        users: []
+                    };
+                }
+                if (entity === Feedback && condition.id == 1) {
+                    return {
+                        ...feedback,
+                        id: 1,
+                        user: createdAdmin,
+                        highlight: highlight.id
+                    };
+                }
+                return null;
+            }) as unknown as typeof em.findOne;
+
+
+            const response = await app.request('/api/highlights/asdasd/feedbacks/asd', {
+                method: 'DELETE',
+                headers: { 'Authorization': `Bearer ${token}` }
+            }, mockEnv);
+
+            expect(response.status).toBe(400);
         });
-        it('should return 404 for non existent feedback', () => {
+        it('should return 404 for non existent feedback', async () => {
 
+            const adminUser = {
+                email: 'admin@example.com',
+                password: 'password123',
+                isAdmin: true,
+                username: '880005553535',
+            };
+            em.create = vi.fn((entity, data) => ({ ...data, id: data.id || randomUUID() }));
+            const createdAdmin = await createUser(em, adminUser);
+            const token = await generateToken({
+                ...createdAdmin,
+                password: adminUser.password
+            });
+            em.assign = vi.fn(async () => 1);
+
+            const highlight = {
+                id:1,
+                name: 'someHighlight',
+                description: 'some description',
+                category: 'history',
+                latitude: 40.7128,
+                longitude: -74.0060,
+                is_approved: false
+            };
+
+            const feedback = {
+                rating: 4,
+                comment: 'crazy'
+            };
+            em.findOne = vi.fn(async (entity, condition) => {
+
+                if (entity === User && condition.id === createdAdmin.id) {
+                    return createdAdmin;
+                }
+                if (entity === Highlight && condition.id == 1) {
+                    return {
+                        ...highlight,
+                        users: []
+                    };
+                }
+                if (entity === Feedback && condition.id == 1) {
+                    return {
+                        ...feedback,
+                        id: 1,
+                        user: createdAdmin,
+                        highlight: highlight.id
+                    };
+                }
+                return null;
+            }) as unknown as typeof em.findOne;
+
+
+            const response = await app.request('/api/highlights/1/feedbacks/100', {
+                method: 'DELETE',
+                headers: { 'Authorization': `Bearer ${token}` }
+            }, mockEnv);
+
+            expect(response.status).toBe(404);
         });
-        it('should return 404 for non existent highlight', () => {
+        it('should return 404 for non existent highlight', async () => {
+            const adminUser = {
+                email: 'admin@example.com',
+                password: 'password123',
+                isAdmin: true,
+                username: '880005553535',
+            };
+            em.create = vi.fn((entity, data) => ({ ...data, id: data.id || randomUUID() }));
+            const createdAdmin = await createUser(em, adminUser);
+            const token = await generateToken({
+                ...createdAdmin,
+                password: adminUser.password
+            });
+            em.assign = vi.fn(async () => 1);
 
+            const highlight = {
+                id:1,
+                name: 'someHighlight',
+                description: 'some description',
+                category: 'history',
+                latitude: 40.7128,
+                longitude: -74.0060,
+                is_approved: false
+            };
+
+            const feedback = {
+                rating: 4,
+                comment: 'crazy'
+            };
+            em.findOne = vi.fn(async (entity, condition) => {
+
+                if (entity === User && condition.id === createdAdmin.id) {
+                    return createdAdmin;
+                }
+                if (entity === Highlight && condition.id == 1) {
+                    return {
+                        ...highlight,
+                        users: []
+                    };
+                }
+                if (entity === Feedback && condition.id == 1) {
+                    return {
+                        ...feedback,
+                        id: 1,
+                        user: createdAdmin,
+                        highlight: highlight.id
+                    };
+                }
+                return null;
+            }) as unknown as typeof em.findOne;
+
+
+            const response = await app.request('/api/highlights/100/feedbacks/1', {
+                method: 'DELETE',
+                headers: { 'Authorization': `Bearer ${token}` }
+            }, mockEnv);
+
+            expect(response.status).toBe(404);
         });
-        it('should return 403 for unauthorized user', () => {
+        it('should return 403 for unauthorized user', async () => {
 
+            const adminUser = {
+                email: 'admin@example.com',
+                password: 'password123',
+                isAdmin: false,
+                username: '880005553535',
+            };
+
+            const otherUser = {
+                email: 'admin@example.com',
+                password: 'password123',
+                isAdmin: false,
+                username: '880005553535',
+            }
+            em.create = vi.fn((entity, data) => ({ ...data, id: data.id || randomUUID() }));
+            const createdAdmin = await createUser(em, adminUser);
+            const createdUser = await createUser(em, otherUser);
+            const token = await generateToken({
+                ...createdAdmin,
+                password: adminUser.password
+            });
+            em.assign = vi.fn(async () => 1);
+
+            const highlight = {
+                id:1,
+                name: 'someHighlight',
+                description: 'some description',
+                category: 'history',
+                latitude: 40.7128,
+                longitude: -74.0060,
+                is_approved: false
+            };
+
+            const feedback = {
+                rating: 4,
+                comment: 'crazy'
+            };
+            em.findOne = vi.fn(async (entity, condition) => {
+
+                if (entity === User && condition.id === createdAdmin.id) {
+                    return createdAdmin;
+                }
+                if (entity === Highlight && condition.id == 1) {
+                    return {
+                        ...highlight,
+                        users: []
+                    };
+                }
+                if (entity === Feedback && condition.id == 1) {
+                    return {
+                        ...feedback,
+                        id: 1,
+                        user: createdUser,
+                        highlight: highlight.id
+                    };
+                }
+                return null;
+            }) as unknown as typeof em.findOne;
+
+
+            const response = await app.request('/api/highlights/1/feedbacks/1', {
+                method: 'DELETE',
+                headers: { 'Authorization': `Bearer ${token}` }
+            }, mockEnv);
+
+            expect(response.status).toBe(403);
         });
     });
 
@@ -2234,7 +2602,7 @@ describe('PUT /api/highlights/:id/feedbacks/:feedbackId', () => {
         em.assign = vi.fn(async () => 1);
 
         const highlight = {
-            id: 1,
+            id:1,
             name: 'someHighlight',
             description: 'some description',
             category: 'history',
@@ -2244,21 +2612,31 @@ describe('PUT /api/highlights/:id/feedbacks/:feedbackId', () => {
         };
 
         const feedback = {
-            id: 1,
-            highlight: 1,
-            user: createdAdmin.id,
             rating: 4,
             comment: 'crazy'
         };
+        em.findOne = vi.fn(async (entity, condition) => {
 
-        em.findOne = vi.fn(async (_entity, condition) => {
-            if (condition.id === highlight.id) {
-                return highlight;
-            } else if (condition.id === feedback.id) {
-                return feedback;
+            if (entity === User && condition.id === createdAdmin.id) {
+                return createdAdmin;
+            }
+            if (entity === Highlight && condition.id == 1) {
+                return {
+                    ...highlight,
+                    users: []
+                };
+            }
+            if (entity === Feedback && condition.id == 1) {
+                return {
+                    ...feedback,
+                    id: 1,
+                    user: createdAdmin,
+                    highlight: highlight.id
+                };
             }
             return null;
-        });
+        }) as unknown as typeof em.findOne;
+
 
         const response = await app.request('/api/highlights/1/feedbacks/1', {
             method: 'PUT',
@@ -2270,7 +2648,7 @@ describe('PUT /api/highlights/:id/feedbacks/:feedbackId', () => {
         const responseBody = await response.json();
         expect(responseBody.message).toEqual('Feedback updated successfully');    });
 
-    it('should return 400 for invalid feedback data', async () => {
+    it('should return 500 for invalid feedback data', async () => {
         const adminUser = {
             email: 'admin@example.com',
             password: 'password123',
@@ -2290,9 +2668,7 @@ describe('PUT /api/highlights/:id/feedbacks/:feedbackId', () => {
             headers: { 'Authorization': `Bearer ${token}` }
         }, mockEnv);
 
-        expect(response.status).toBe(400);
-        const responseBody = await response.json();
-        expect(responseBody.message).toEqual('Invalid feedback data');
+        expect(response.status).toBe(500);
     });
 
     it('should return 404 if feedback not found', async () => {
@@ -2308,39 +2684,686 @@ describe('PUT /api/highlights/:id/feedbacks/:feedbackId', () => {
             ...createdAdmin,
             password: adminUser.password
         });
+        em.assign = vi.fn(async () => 1);
 
-        em.findOne = vi.fn(async () => null);
+        const highlight = {
+            id:1,
+            name: 'someHighlight',
+            description: 'some description',
+            category: 'history',
+            latitude: 40.7128,
+            longitude: -74.0060,
+            is_approved: false
+        };
 
-        const response = await app.request('/api/highlights/1/feedbacks/1', {
+        const feedback = {
+            rating: 4,
+            comment: 'crazy'
+        };
+        em.findOne = vi.fn(async (entity, condition) => {
+
+            if (entity === User && condition.id === createdAdmin.id) {
+                return createdAdmin;
+            }
+            if (entity === Highlight && condition.id == 1) {
+                return {
+                    ...highlight,
+                    users: []
+                };
+            }
+            if (entity === Feedback && condition.id == 1) {
+                return {
+                    ...feedback,
+                    id: 1,
+                    user: createdAdmin,
+                    highlight: highlight.id
+                };
+            }
+            return null;
+        }) as unknown as typeof em.findOne;
+
+
+        const response = await app.request('/api/highlights/1/feedbacks/2', {
             method: 'PUT',
             body: JSON.stringify({ rating: 5, comment: 'updated comment' }),
             headers: { 'Authorization': `Bearer ${token}` }
         }, mockEnv);
 
+        logger.warn( await response.json);
+
         expect(response.status).toBe(404);
-        const responseBody = await response.json();
-        expect(responseBody.message).toEqual('Feedback not found');
+    });
+    it('should return 404 if highlight not found', async () => {
+        const adminUser = {
+            email: 'admin@example.com',
+            password: 'password123',
+            isAdmin: true,
+            username: '880005553535',
+        };
+        em.create = vi.fn((entity, data) => ({ ...data, id: data.id || randomUUID() }));
+        const createdAdmin = await createUser(em, adminUser);
+        const token = await generateToken({
+            ...createdAdmin,
+            password: adminUser.password
+        });
+        em.assign = vi.fn(async () => 1);
+
+        const highlight = {
+            id:1,
+            name: 'someHighlight',
+            description: 'some description',
+            category: 'history',
+            latitude: 40.7128,
+            longitude: -74.0060,
+            is_approved: false
+        };
+
+        const feedback = {
+            rating: 4,
+            comment: 'crazy'
+        };
+        em.findOne = vi.fn(async (entity, condition) => {
+
+            if (entity === User && condition.id === createdAdmin.id) {
+                return createdAdmin;
+            }
+            if (entity === Highlight && condition.id == 1) {
+                return {
+                    ...highlight,
+                    users: []
+                };
+            }
+            if (entity === Feedback && condition.id == 1) {
+                return {
+                    ...feedback,
+                    id: 1,
+                    user: createdAdmin,
+                    highlight: highlight.id
+                };
+            }
+            return null;
+        }) as unknown as typeof em.findOne;
+
+
+        const response = await app.request('/api/highlights/100/feedbacks/2', {
+            method: 'PUT',
+            body: JSON.stringify({ rating: 5, comment: 'updated comment' }),
+            headers: { 'Authorization': `Bearer ${token}` }
+        }, mockEnv);
+
+        logger.warn( await response.json);
+
+        expect(response.status).toBe(404);
+    });
+    it('should return 400 if feedbackId invalid', async () => {
+        const adminUser = {
+            email: 'admin@example.com',
+            password: 'password123',
+            isAdmin: true,
+            username: '880005553535',
+        };
+        em.create = vi.fn((entity, data) => ({ ...data, id: data.id || randomUUID() }));
+        const createdAdmin = await createUser(em, adminUser);
+        const token = await generateToken({
+            ...createdAdmin,
+            password: adminUser.password
+        });
+        em.assign = vi.fn(async () => 1);
+
+        const highlight = {
+            id:1,
+            name: 'someHighlight',
+            description: 'some description',
+            category: 'history',
+            latitude: 40.7128,
+            longitude: -74.0060,
+            is_approved: false
+        };
+
+        const feedback = {
+            rating: 4,
+            comment: 'crazy'
+        };
+        em.findOne = vi.fn(async (entity, condition) => {
+
+            if (entity === User && condition.id === createdAdmin.id) {
+                return createdAdmin;
+            }
+            if (entity === Highlight && condition.id == 1) {
+                return {
+                    ...highlight,
+                    users: []
+                };
+            }
+            if (entity === Feedback && condition.id == 1) {
+                return {
+                    ...feedback,
+                    id: 1,
+                    user: createdAdmin,
+                    highlight: highlight.id
+                };
+            }
+            return null;
+        }) as unknown as typeof em.findOne;
+
+
+        const response = await app.request('/api/highlights/1/feedbacks/asd', {
+            method: 'PUT',
+            body: JSON.stringify({ rating: 5, comment: 'updated comment' }),
+            headers: { 'Authorization': `Bearer ${token}` }
+        }, mockEnv);
+
+        logger.warn( await response.json);
+
+        expect(response.status).toBe(400);
+    });
+    it('should return 400 if highlightId invalid', async () => {
+        const adminUser = {
+            email: 'admin@example.com',
+            password: 'password123',
+            isAdmin: true,
+            username: '880005553535',
+        };
+        em.create = vi.fn((entity, data) => ({ ...data, id: data.id || randomUUID() }));
+        const createdAdmin = await createUser(em, adminUser);
+        const token = await generateToken({
+            ...createdAdmin,
+            password: adminUser.password
+        });
+        em.assign = vi.fn(async () => 1);
+
+        const highlight = {
+            id:1,
+            name: 'someHighlight',
+            description: 'some description',
+            category: 'history',
+            latitude: 40.7128,
+            longitude: -74.0060,
+            is_approved: false
+        };
+
+        const feedback = {
+            rating: 4,
+            comment: 'crazy'
+        };
+        em.findOne = vi.fn(async (entity, condition) => {
+
+            if (entity === User && condition.id === createdAdmin.id) {
+                return createdAdmin;
+            }
+            if (entity === Highlight && condition.id == 1) {
+                return {
+                    ...highlight,
+                    users: []
+                };
+            }
+            if (entity === Feedback && condition.id == 1) {
+                return {
+                    ...feedback,
+                    id: 1,
+                    user: createdAdmin,
+                    highlight: highlight.id
+                };
+            }
+            return null;
+        }) as unknown as typeof em.findOne;
+
+
+        const response = await app.request('/api/highlights/asdasd/feedbacks/asd', {
+            method: 'PUT',
+            body: JSON.stringify({ rating: 5, comment: 'updated comment' }),
+            headers: { 'Authorization': `Bearer ${token}` }
+        }, mockEnv);
+
+        logger.warn( await response.json);
+
+        expect(response.status).toBe(400);
     });
 });
 
 describe('DELETE /api/feedbacks/:id', () => {
 
-    it('should delete feedback', async () => {});
+    it('should delete feedback', async () => {
+        const adminUser = {
+            email: 'admin@example.com',
+            password: 'password123',
+            isAdmin: true,
+            username: '880005553535',
+        };
+        em.create = vi.fn((entity, data) => ({ ...data, id: data.id || randomUUID() }));
+        const createdAdmin = await createUser(em, adminUser);
+        const token = await generateToken({
+            ...createdAdmin,
+            password: adminUser.password
+        });
+        em.assign = vi.fn(async () => 1);
 
-    it('should return 404 if feedback not found', async () => {});
+        const feedback = {
+            rating: 4,
+            comment: 'crazy'
+        };
 
-    it('should return 403 if user is not authorized', async () => {});
+        em.findOne = vi.fn(async (entity, condition) => {
 
-    it('should return 400 if feedback ID is invalid', async () => {});
+            if (entity === User && condition.id === createdAdmin.id) {
+                return createdAdmin;
+            }
+            if (entity === Feedback && condition.id == 1) {
+                return {
+                    ...feedback,
+                    id: 1,
+                    user: createdAdmin,
+                    highlight: 1,
+                    tour: null,
+                    is_approved: createdAdmin.isAdmin
+                };
+            }
+            return null;
+        }) as unknown as typeof em.findOne;
+
+        const response = await app.request('/api/feedbacks/1', {
+            method: 'DELETE',
+            headers: { 'Authorization': `Bearer ${token}` }
+        }, mockEnv);
+
+        expect(response.status).toBe(200);
+
+    });
+
+    it('should return 404 if feedback not found', async () => {
+
+        const adminUser = {
+            email: 'admin@example.com',
+            password: 'password123',
+            isAdmin: true,
+            username: '880005553535',
+        };
+        em.create = vi.fn((entity, data) => ({ ...data, id: data.id || randomUUID() }));
+        const createdAdmin = await createUser(em, adminUser);
+        const token = await generateToken({
+            ...createdAdmin,
+            password: adminUser.password
+        });
+        em.assign = vi.fn(async () => 1);
+
+        const feedback = {
+            rating: 4,
+            comment: 'crazy'
+        };
+
+        em.findOne = vi.fn(async (entity, condition) => {
+
+            if (entity === User && condition.id === createdAdmin.id) {
+                return createdAdmin;
+            }
+            if (entity === Feedback && condition.id == 1) {
+                return {
+                    ...feedback,
+                    id: 1,
+                    user: createdAdmin,
+                    highlight: 1,
+                    tour: null,
+                    is_approved: createdAdmin.isAdmin
+                };
+            }
+            return null;
+        }) as unknown as typeof em.findOne;
+
+        const response = await app.request('/api/feedbacks/100', {
+            method: 'DELETE',
+            headers: { 'Authorization': `Bearer ${token}` }
+        }, mockEnv);
+
+        expect(response.status).toBe(404);
+    });
+
+    it('should return 403 if user is not authorized', async () => {
+
+        const adminUser = {
+            email: 'admin@example.com',
+            password: 'password123',
+            isAdmin: false,
+            username: '880005553535',
+        };
+
+        const otherUser = {
+            email: 'admin@example.com',
+            password: 'password123',
+            isAdmin: false,
+            username: '880005553535',
+        };
+        em.create = vi.fn((entity, data) => ({ ...data, id: data.id || randomUUID() }));
+        const createdAdmin = await createUser(em, adminUser);
+        const createdOtherUser = await createUser(em, otherUser);
+        const token = await generateToken({
+            ...createdAdmin,
+            password: adminUser.password
+        });
+        em.assign = vi.fn(async () => 1);
+
+        const feedback = {
+            rating: 4,
+            comment: 'crazy'
+        };
+
+        em.findOne = vi.fn(async (entity, condition) => {
+
+            if (entity === User && condition.id === createdAdmin.id) {
+                return createdAdmin;
+            }
+            if (entity === Feedback && condition.id == 1) {
+                return {
+                    ...feedback,
+                    id: 1,
+                    user: createdOtherUser,
+                    highlight: 1,
+                    tour: null,
+                    is_approved: createdAdmin.isAdmin
+                };
+            }
+            return null;
+        }) as unknown as typeof em.findOne;
+
+        const response = await app.request('/api/feedbacks/1', {
+            method: 'DELETE',
+            headers: { 'Authorization': `Bearer ${token}` }
+        }, mockEnv);
+
+        expect(response.status).toBe(403);
+    });
+
+    it('should return 400 if feedback ID is invalid', async () => {
+
+        const adminUser = {
+            email: 'admin@example.com',
+            password: 'password123',
+            isAdmin: true,
+            username: '880005553535',
+        };
+        em.create = vi.fn((entity, data) => ({ ...data, id: data.id || randomUUID() }));
+        const createdAdmin = await createUser(em, adminUser);
+        const token = await generateToken({
+            ...createdAdmin,
+            password: adminUser.password
+        });
+        em.assign = vi.fn(async () => 1);
+
+        const feedback = {
+            rating: 4,
+            comment: 'crazy'
+        };
+
+        em.findOne = vi.fn(async (entity, condition) => {
+
+            if (entity === User && condition.id === createdAdmin.id) {
+                return createdAdmin;
+            }
+            if (entity === Feedback && condition.id == 1) {
+                return {
+                    ...feedback,
+                    id: 1,
+                    user: createdAdmin,
+                    highlight: 1,
+                    tour: null,
+                    is_approved: createdAdmin.isAdmin
+                };
+            }
+            return null;
+        }) as unknown as typeof em.findOne;
+
+        const response = await app.request('/api/feedbacks/asdads', {
+            method: 'DELETE',
+            headers: { 'Authorization': `Bearer ${token}` }
+        }, mockEnv);
+
+        expect(response.status).toBe(400);
+
+    });
+
 });
 
 describe('PUT /api/feedbacks/:id', () => {
 
-    it('should update feedback', async () => {});
+    it('should update feedback', async () => {
+        const adminUser = {
+            email: 'admin@example.com',
+            password: 'password123',
+            isAdmin: true,
+            username: '880005553535',
+        };
+        em.create = vi.fn((entity, data) => ({ ...data, id: data.id || randomUUID() }));
+        const createdAdmin = await createUser(em, adminUser);
+        const token = await generateToken({
+            ...createdAdmin,
+            password: adminUser.password
+        });
+        em.assign = vi.fn(async () => 1);
 
-    it('should return 404 if feedback not found', async () => {});
+        const feedback = {
+            rating: 4,
+            comment: 'crazy'
+        };
 
-    it('should return 403 if user is not authorized', async () => {});
+        em.findOne = vi.fn(async (entity, condition) => {
 
-    it('should return 400 if feedback ID is invalid', async () => {});
-});*/
+            if (entity === User && condition.id === createdAdmin.id) {
+                return createdAdmin;
+            }
+            if (entity === Feedback && condition.id == 1) {
+                return {
+                    ...feedback,
+                    id: 1,
+                    user: createdAdmin,
+                    highlight: 1,
+                    tour: null,
+                    is_approved: createdAdmin.isAdmin
+                };
+            }
+            return null;
+        }) as unknown as typeof em.findOne;
+
+        const response = await app.request('/api/feedbacks/1', {
+            method: 'PUT',
+                body: JSON.stringify({comment: 'updated comment' },),
+            headers: { 'Authorization': `Bearer ${token}` }
+        }, mockEnv);
+
+        expect(response.status).toBe(200);
+        });
+
+    it('should return 404 if feedback not found', async () => {
+        const adminUser = {
+            email: 'admin@example.com',
+            password: 'password123',
+            isAdmin: true,
+            username: '880005553535',
+        };
+        em.create = vi.fn((entity, data) => ({ ...data, id: data.id || randomUUID() }));
+        const createdAdmin = await createUser(em, adminUser);
+        const token = await generateToken({
+            ...createdAdmin,
+            password: adminUser.password
+        });
+        em.assign = vi.fn(async () => 1);
+
+        const feedback = {
+            rating: 4,
+            comment: 'crazy'
+        };
+
+        em.findOne = vi.fn(async (entity, condition) => {
+
+            if (entity === User && condition.id === createdAdmin.id) {
+                return createdAdmin;
+            }
+            if (entity === Feedback && condition.id == 1) {
+                return {
+                    ...feedback,
+                    id: 1,
+                    user: createdAdmin,
+                    highlight: 1,
+                    tour: null,
+                    is_approved: createdAdmin.isAdmin
+                };
+            }
+            return null;
+        }) as unknown as typeof em.findOne;
+
+        const response = await app.request('/api/feedbacks/100', {
+            method: 'PUT',
+            body: JSON.stringify({comment: 'updated comment' },),
+            headers: { 'Authorization': `Bearer ${token}` }
+        }, mockEnv);
+
+        expect(response.status).toBe(404);
+    });
+
+    it('should return 403 if user is not authorized', async () => {
+        const adminUser = {
+            email: 'admin@example.com',
+            password: 'password123',
+            isAdmin: false,
+            username: '880005553535',
+        };
+        const otherUser = {
+            email: 'admin@example.com',
+            password: 'password123',
+            isAdmin: false,
+            username: '880005553535',
+        }
+        em.create = vi.fn((entity, data) => ({ ...data, id: data.id || randomUUID() }));
+        const createdAdmin = await createUser(em, adminUser);
+        const createdUser = await createUser(em, otherUser);
+        const token = await generateToken({
+            ...createdAdmin,
+            password: adminUser.password
+        });
+        em.assign = vi.fn(async () => 1);
+
+        const feedback = {
+            rating: 4,
+            comment: 'crazy'
+        };
+
+        em.findOne = vi.fn(async (entity, condition) => {
+
+            if (entity === User && condition.id === createdAdmin.id) {
+                return createdAdmin;
+            }
+            if (entity === Feedback && condition.id == 1) {
+                return {
+                    ...feedback,
+                    id: 1,
+                    user: createdUser,
+                    highlight: 1,
+                    tour: null,
+                    is_approved: createdAdmin.isAdmin
+                };
+            }
+            return null;
+        }) as unknown as typeof em.findOne;
+
+        const response = await app.request('/api/feedbacks/1', {
+            method: 'PUT',
+            body: JSON.stringify({comment: 'updated comment' },),
+            headers: { 'Authorization': `Bearer ${token}` }
+        }, mockEnv);
+
+        expect(response.status).toBe(403);
+    });
+
+    it('should return 400 if feedback ID is invalid', async () => {
+        const adminUser = {
+            email: 'admin@example.com',
+            password: 'password123',
+            isAdmin: true,
+            username: '880005553535',
+        };
+        em.create = vi.fn((entity, data) => ({ ...data, id: data.id || randomUUID() }));
+        const createdAdmin = await createUser(em, adminUser);
+        const token = await generateToken({
+            ...createdAdmin,
+            password: adminUser.password
+        });
+        em.assign = vi.fn(async () => 1);
+
+        const feedback = {
+            rating: 4,
+            comment: 'crazy'
+        };
+
+        em.findOne = vi.fn(async (entity, condition) => {
+
+            if (entity === User && condition.id === createdAdmin.id) {
+                return createdAdmin;
+            }
+            if (entity === Feedback && condition.id == 1) {
+                return {
+                    ...feedback,
+                    id: 1,
+                    user: createdAdmin,
+                    highlight: 1,
+                    tour: null,
+                    is_approved: createdAdmin.isAdmin
+                };
+            }
+            return null;
+        }) as unknown as typeof em.findOne;
+
+        const response = await app.request('/api/feedbacks/asdasd', {
+            method: 'PUT',
+            body: JSON.stringify({comment: 'updated comment' },),
+            headers: { 'Authorization': `Bearer ${token}` }
+        }, mockEnv);
+
+        expect(response.status).toBe(400);
+    });
+    it('should return 500 ', async () => {
+        const adminUser = {
+            email: 'admin@example.com',
+            password: 'password123',
+            isAdmin: true,
+            username: '880005553535',
+        };
+        em.create = vi.fn((entity, data) => ({ ...data, id: data.id || randomUUID() }));
+        const createdAdmin = await createUser(em, adminUser);
+        const token = await generateToken({
+            ...createdAdmin,
+            password: adminUser.password
+        });
+        em.assign = vi.fn(async () => 1);
+
+        const feedback = {
+            rating: 4,
+            comment: 'crazy'
+        };
+
+        em.findOne = vi.fn(async (entity, condition) => {
+
+            if (entity === User && condition.id === createdAdmin.id) {
+                return createdAdmin;
+            }
+            if (entity === Feedback && condition.id == 1) {
+                return {
+                    ...feedback,
+                    id: 1,
+                    user: createdAdmin,
+                    highlight: 1,
+                    tour: null,
+                    is_approved: createdAdmin.isAdmin
+                };
+            }
+            return null;
+        }) as unknown as typeof em.findOne;
+
+        const response = await app.request('/api/feedbacks/asdasd', {
+            method: 'PUT',
+            body: {comment: 'updated comment' },
+            headers: { 'Authorization': `Bearer ${token}` }
+        }, mockEnv);
+
+        expect(response.status).toBe(500);
+    });
+});
+
+

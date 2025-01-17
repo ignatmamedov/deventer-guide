@@ -30,7 +30,8 @@ export const getAllFeedbacks = async (em: EntityManager):
 export const getFeedbackById = async (em: EntityManager, id: number):
     Promise<Feedback | null> => {
     try {
-        return em.findOne(Feedback, {id})
+        const a = em.findOne(Feedback, {id})
+        return a
     } catch (error){
         logger.error('Failed to fetch feedback by id: ' + id + ' error: ' + error);
         return null;
@@ -95,27 +96,6 @@ export const approveFeedback = async (em: EntityManager, id: number): Promise<vo
     }
 };
 
-/**
- * Updates all the content in a specific feedback.
- *
- * @param em - The MikroORM EntityManager instance.
- * @param id - The id of the feedback to be updated.
- * @param updatedData - The contents of the updated fields.
- * @returns {Promise<void>}
- */
-export const updateFeedback = async (em: EntityManager, id: number, updatedData: Partial<Feedback>):
-    Promise<void> => {
-    const feedback = await em.findOne(Feedback, {id})
-    if (feedback === null){
-        throw new Error('Feedback with id ${id} not found');
-    }
-    try{
-        await em.assign(feedback, updatedData)
-        await em.persistAndFlush(feedback);
-    }catch (error) {
-        logger.error('Failed to find or update feedback with id: ' + id + ' error: ' + error);
-    }
-}
 
 /**
  * Deletes an existing user from the database.

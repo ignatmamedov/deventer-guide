@@ -26,7 +26,7 @@ feedbacks.get('/', isLoggedIn, isAdmin, async (ctx) => {
 
         return ctx.json({feedbacks}, 200)
     }catch (error){
-        logger.error('Error while approving highlight', { error: error });
+        logger.error('Error while fetching feedbacks', { error: error });
         return ctx.json(createErrorResponse(500, 'Internal error'), 500);
     }
 })
