@@ -23,9 +23,6 @@ import {Highlight} from "../models/highlight.js";
 import {User} from "../models/user.js";
 import {Feedback} from "../models/feedback.js";
 import {Tour} from "../models/tour.js";
-import highlights from "../routes/highlights.js";
-import Highlights from "../routes/highlights.js";
-import tours from "../routes/tours.js";
 
 
 const mockEnv = {
@@ -648,9 +645,6 @@ describe('GET /api/highlights/:id/feedbacks', () => {
 
 describe('GET /api/users/:id/feedbacks', () => {
     it('should fetch all feedbacks from a user', async () => {
-        const mockUser = {id: '550e8400-e29b-41d4-a716-446655440020',
-            email: 'user@example.com',
-            is_admin: false};
         const feedback = [{id: '1',
             user: {id: '550e8400-e29b-41d4-a716-446655440020',
                 email: 'test@mail1.com',
@@ -727,10 +721,6 @@ describe('GET /api/users/:id/feedbacks', () => {
             isAdmin: true,
             username: '880005553535',
         };
-
-        const mockUser = {id : '550e8400-e29b-41d4-a716-446655440021',
-            email: 'user@example.com',
-            is_admin: false};
         em.create = vi.fn((entity, data) => ({ ...data, id: data.id || randomUUID() }));
         const createdAdmin = await createUser(em, adminUser);
         const token = await generateToken({
