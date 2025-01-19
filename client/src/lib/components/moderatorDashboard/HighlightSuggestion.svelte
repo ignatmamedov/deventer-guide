@@ -93,7 +93,6 @@
             });
 
             if (response.ok) {
-                console.log(`Approved suggestion ID: ${id}`);
                 await fetchSuggestions(); // refresh
             } else {
                 console.error(`Failed to approve suggestion ID: ${id}`);
@@ -115,7 +114,6 @@
             });
 
             if (response.ok) {
-                console.log(`Rejected suggestion ID: ${id}`);
                 await fetchSuggestions(); // Refresh data
             } else {
                 console.error(`Failed to reject suggestion ID: ${id}`);
